@@ -1,51 +1,50 @@
-import { ReadonlyURLSearchParams } from "next/navigation";
+import { hash, compare } from "bcryptjs";
+import { z } from "zod";
 
-export const baseUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : "http://localhost:3000";
+// Password utilities
+export async function hashPassword(password: string): Promise<string> {
+  return hash(password, 10);
+}
 
-export const createUrl = (
-  pathname: string,
-  params: URLSearchParams | ReadonlyURLSearchParams,
-) => {
-  const paramsString = params.toString();
-  const queryString = `${paramsString.length ? "?" : ""}${paramsString}`;
+export async function verifyPassword(
+  password: string,
+  hashedPassword: string
+): Promise<boolean> {
+  return compare(password, hashedPassword);
+}
 
-  return `${pathname}${queryString}`;
-};
+// Validation schemas
+export const registerSchema = z.object({
+  email: z.string().email("Email inválido"),
+  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
+  name: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
+});
 
-export const ensureStartsWith = (stringToCheck: string, startsWith: string) =>
-  stringToCheck.startsWith(startsWith)
-    ? stringToCheck
-    : `${startsWith}${stringToCheck}`;
+export const loginSchema = z.object({
+  email: z.string().email("Email inválido"),
+  password: z.string().min(1, "La contraseña es requerida"),
+});
 
-export const validateEnvironmentVariables = () => {
-  const requiredEnvironmentVariables = [
-    "SHOPIFY_STORE_DOMAIN",
-    "SHOPIFY_STOREFRONT_ACCESS_TOKEN",
-  ];
-  const missingEnvironmentVariables = [] as string[];
+export const productSchema = z.object({
+  name: z.string().min(1, "El nombre es requerido"),
+  description: z.string().min(10, "La descripción debe tener al menos 10 caracteres"),
+  price: z.number().positive("El precio debe ser positivo"),
+  stock: z.number().int().min(0, "El stock no puede ser negativo"),
+  image: z.string().optional(),
+});
 
-  requiredEnvironmentVariables.forEach((envVar) => {
-    if (!process.env[envVar]) {
-      missingEnvironmentVariables.push(envVar);
-    }
-  });
+export const checkoutSchema = z.object({
+  deliveryAddress: z.string().min(10, "La dirección debe tener al menos 10 caracteres"),
+  customerPhone: z.string().min(10, "El teléfono debe tener al menos 10 caracteres"),
+});
 
-  if (missingEnvironmentVariables.length) {
-    throw new Error(
-      `The following environment variables are missing. Your site will not work without them. Read more: https://vercel.com/docs/integrations/shopify#configure-environment-variables\n\n${missingEnvironmentVariables.join(
-        "\n",
-      )}\n`,
-    );
+// Error handler
+export function formatError(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    return error.issues[0]?.message || "Error de validación";
   }
-
-  if (
-    process.env.SHOPIFY_STORE_DOMAIN?.includes("[") ||
-    process.env.SHOPIFY_STORE_DOMAIN?.includes("]")
-  ) {
-    throw new Error(
-      "Your `SHOPIFY_STORE_DOMAIN` environment variable includes brackets (ie. `[` and / or `]`). Your site will not work with them there. Please remove them.",
-    );
+  if (error instanceof Error) {
+    return error.message;
   }
-};
+  return "Ocurrió un error desconocido";
+}
